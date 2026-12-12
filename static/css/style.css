@@ -147,12 +147,21 @@
     box-sizing: border-box;
 }
 
+html {
+    width: 100%;
+    max-width: 100vw;
+    overflow-x: hidden;
+}
+
 body {
     font-family: var(--font-primary);
     background-color: var(--bg);
     color: var(--ink);
     height: 100vh;
+    width: 100%;
+    max-width: 100vw;
     overflow: hidden;
+    overflow-x: hidden;
     display: flex;
     flex-direction: column;
     -webkit-font-smoothing: antialiased;
@@ -2008,33 +2017,387 @@ main.panel-center {
 .mt-2 { margin-top: 8px; }
 .w-100 { width: 100%; }
 
-/* Responsive Media Queries */
+/* Desktop Defaults for Mobile-Specific Elements */
+.nav-label-mobile { display: none; }
+.nav-label-desktop { display: inline; }
+.mobile-exchange-select-wrapper { display: none; }
+.mobile-setup-toggle-btn { display: none; }
+.mobile-topbar-scan-btn { display: none; }
+.mobile-toggle-chevron { display: none; }
+
+/* ============================================================================
+   Responsive Media Queries (Mobile & Tablet)
+   ============================================================================ */
+
 @media (max-width: 880px) {
-    .main-content {
-        grid-template-columns: 1fr;
-        height: auto;
+    /* Viewport & Body Scrolling */
+    html, body {
+        width: 100% !important;
+        max-width: 100vw !important;
+        overflow-x: hidden !important;
     }
-    aside.rail-bar-left {
-        display: none;
+
+    body, .app-container {
+        height: auto !important;
+        min-height: 100vh !important;
+        overflow-x: hidden !important;
+        overflow-y: auto !important;
     }
-    aside.panel-left {
-        width: 100%;
-        border-right: none;
-        border-bottom: 2px solid var(--ink);
-    }
+
+    /* Top Navigation Bar */
     nav.navbar {
-        padding: 0 16px;
-        height: auto;
-        padding-top: 12px;
-        padding-bottom: 12px;
-        flex-wrap: wrap;
-        gap: 12px;
+        height: auto !important;
+        padding: 10px 14px !important;
+        flex-direction: column !important;
+        align-items: stretch !important;
+        gap: 10px !important;
+        width: 100% !important;
+        max-width: 100vw !important;
+        box-sizing: border-box !important;
     }
-    .kpi-grid {
-        grid-template-columns: 1fr;
+
+    /* Make Brand and Actions share the top line on mobile */
+    .navbar {
+        display: flex !important;
+        flex-wrap: wrap !important;
     }
+
+    .navbar-brand {
+        gap: 8px !important;
+    }
+
+    .brand-icon-binary-pulse {
+        width: 36px !important;
+        height: 36px !important;
+    }
+
+    .brand-title-text {
+        font-size: 1.15rem !important;
+    }
+
+    .brand-subtitle-badge {
+        font-size: 0.58rem !important;
+        letter-spacing: 0.08em !important;
+    }
+
+    .navbar-actions {
+        display: flex !important;
+        align-items: center !important;
+        gap: 8px !important;
+        margin-left: auto !important;
+    }
+
+    /* Nav View Switcher as sleek full-width segmented tab bar */
+    .nav-view-switcher {
+        width: 100% !important;
+        display: flex !important;
+        gap: 4px !important;
+        justify-content: stretch !important;
+        background: var(--bg) !important;
+        border-top: 1px solid var(--ink-faint) !important;
+        padding-top: 6px !important;
+    }
+
+    .nav-label-desktop { display: none !important; }
+    .nav-label-mobile { display: inline !important; }
+
+    .nav-tab {
+        flex: 1 !important;
+        text-align: center !important;
+        justify-content: center !important;
+        padding: 8px 4px !important;
+        font-size: 0.72rem !important;
+        min-height: 42px !important;
+        white-space: nowrap !important;
+        display: flex !important;
+        align-items: center !important;
+    }
+
+    /* Workspace Layout */
+    .main-content {
+        display: flex !important;
+        flex-direction: column !important;
+        width: 100% !important;
+        max-width: 100vw !important;
+        overflow-x: hidden !important;
+        height: auto !important;
+        min-height: calc(100vh - 120px) !important;
+    }
+
+    aside.rail-bar-left {
+        display: none !important;
+    }
+
+    /* Strategy & Config Panel on Mobile */
+    aside.panel-left {
+        width: 100% !important;
+        max-width: 100vw !important;
+        overflow-x: hidden !important;
+        border-right: none !important;
+        border-bottom: 2px solid var(--ink) !important;
+        flex-shrink: 0 !important;
+        transition: max-height 0.22s ease !important;
+    }
+
+    .panel-left-topbar {
+        cursor: pointer !important;
+        user-select: none !important;
+        padding: 10px 14px !important;
+        background: var(--surface) !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: space-between !important;
+        min-height: 46px !important;
+    }
+
+    .mobile-topbar-scan-btn {
+        display: inline-flex !important;
+        align-items: center !important;
+        padding: 4px 10px !important;
+        font-size: 0.7rem !important;
+    }
+
+    .mobile-toggle-chevron {
+        display: inline-block !important;
+        font-size: 0.75rem !important;
+        margin-left: 2px !important;
+        transition: transform 0.2s ease !important;
+    }
+
+    /* Mobile Collapsible State */
+    aside.panel-left.mobile-collapsed .panel-section {
+        display: none !important;
+    }
+
+    aside.panel-left.mobile-collapsed {
+        max-height: 48px !important;
+        overflow: hidden !important;
+    }
+
+    aside.panel-left.mobile-collapsed .mobile-toggle-chevron {
+        transform: rotate(0deg) !important;
+    }
+
+    aside.panel-left:not(.mobile-collapsed) .mobile-toggle-chevron {
+        transform: rotate(180deg) !important;
+    }
+
+    .panel-section {
+        padding: 16px 14px !important;
+    }
+
+    /* Main Workspace Center */
     main.panel-center {
-        padding: 20px 16px;
+        padding: 16px 12px !important;
+        width: 100% !important;
+        max-width: 100vw !important;
+        overflow-x: hidden !important;
+        overflow-y: visible !important;
+        box-sizing: border-box !important;
+    }
+
+    /* Header Banner & Titles */
+    .results-header-banner {
+        flex-direction: column !important;
+        align-items: flex-start !important;
+        gap: 12px !important;
+        margin-bottom: 16px !important;
+        width: 100% !important;
+    }
+
+    .results-header-title {
+        font-size: clamp(1.35rem, 5.5vw, 1.85rem) !important;
+        margin-top: 4px !important;
+        line-height: 1.15 !important;
+        letter-spacing: -0.02em !important;
+        word-break: break-word !important;
+    }
+
+    /* Action Buttons: 2x2 Grid on Mobile to prevent random floating wraps */
+    .results-header-actions {
+        display: grid !important;
+        grid-template-columns: 1fr 1fr !important;
+        gap: 8px !important;
+        width: 100% !important;
+    }
+
+    .results-header-actions .btn {
+        width: 100% !important;
+        justify-content: center !important;
+        text-align: center !important;
+        min-height: 42px !important;
+        padding: 8px 10px !important;
+        font-size: 0.75rem !important;
+    }
+
+    .results-header-actions .dropdown-wrapper {
+        width: 100% !important;
+    }
+
+    .results-header-actions .dropdown-wrapper .btn {
+        width: 100% !important;
+    }
+
+    /* Mobile Exchange Selector in Watchlist Header */
+    .mobile-exchange-select-wrapper {
+        display: block !important;
+        width: 100% !important;
+        margin-top: 10px !important;
+    }
+
+    .mobile-setup-toggle-btn {
+        display: inline-flex !important;
+        align-items: center !important;
+    }
+
+    /* KPI Grid */
+    .kpi-grid {
+        grid-template-columns: 1fr 1fr !important;
+        gap: 8px !important;
+        margin-bottom: 16px !important;
+        width: 100% !important;
+    }
+
+    .kpi-card {
+        padding: 12px 14px !important;
+        box-shadow: 2.5px 2.5px 0 var(--ink) !important;
+    }
+
+    .kpi-card:last-child {
+        grid-column: span 2 !important;
+    }
+
+    .kpi-value {
+        font-size: 1.5rem !important;
+    }
+
+    /* Results Table Wrapper - eliminate the 10px box-shadow horizontal overflow */
+    .results-table-wrapper {
+        box-shadow: 2px 2px 0 var(--ink-faint) !important;
+        border: 2px solid var(--ink) !important;
+        width: 100% !important;
+        max-width: 100% !important;
+        overflow-x: auto !important;
+        -webkit-overflow-scrolling: touch !important;
+        margin-bottom: 18px !important;
+    }
+
+    .results-table th, .results-table td {
+        padding: 9px 8px !important;
+        font-size: 0.75rem !important;
+        white-space: nowrap !important;
+    }
+
+    /* Chart Containers */
+    .chart-container {
+        min-height: 320px !important;
+        height: 48vh !important;
+        width: 100% !important;
+        max-width: 100vw !important;
+    }
+
+    .chart-legend-bar {
+        padding: 6px 10px !important;
+        font-size: 0.68rem !important;
+        gap: 8px !important;
+    }
+
+    .chart-mode-selector {
+        width: 100% !important;
+        display: flex !important;
+    }
+
+    .chart-mode-btn {
+        flex: 1 !important;
+        text-align: center !important;
+    }
+
+    /* Modals & Dialogs */
+    .modal {
+        width: 95vw !important;
+        max-width: 95vw !important;
+        max-height: 94vh !important;
+        margin: 8px auto !important;
+        box-shadow: 4px 4px 0 var(--ink) !important;
+        border: 2.5px solid var(--ink) !important;
+    }
+
+    .modal-header {
+        padding: 14px 16px !important;
+    }
+
+    .modal-body {
+        padding: 14px 12px !important;
+    }
+
+    .modal-footer {
+        padding: 12px 14px !important;
+        flex-wrap: wrap !important;
+        gap: 8px !important;
+    }
+
+    .modal-tab-group {
+        width: 100% !important;
+    }
+
+    .modal-tab-btn {
+        flex: 1 !important;
+        text-align: center !important;
+        padding: 8px 6px !important;
+        font-size: 0.72rem !important;
+    }
+
+    /* Notifications & Floating Overlays */
+    .toast-container {
+        left: 12px !important;
+        right: 12px !important;
+        top: 12px !important;
+        max-width: calc(100vw - 24px) !important;
+        width: auto !important;
+    }
+
+    .toast {
+        max-width: 100% !important;
+        width: 100% !important;
+        box-shadow: 3px 3px 0 var(--ink) !important;
+    }
+
+    .dropdown-menu, .user-dropdown {
+        max-width: calc(100vw - 24px) !important;
+        right: 0 !important;
+        box-shadow: 4px 4px 0 var(--ink) !important;
+    }
+}
+
+@media (max-width: 540px) {
+    .navbar-brand .brand-subtitle-badge {
+        display: none !important;
+    }
+
+    #cloudSyncBtn span {
+        display: none !important;
+    }
+
+    #userAuthBtn {
+        padding: 6px 10px !important;
+        font-size: 0.7rem !important;
+    }
+
+    .nav-tab {
+        font-size: 0.68rem !important;
+        padding: 8px 2px !important;
+    }
+
+    .kpi-grid {
+        grid-template-columns: 1fr !important;
+    }
+
+    .kpi-card:last-child {
+        grid-column: span 1 !important;
+    }
+
+    .results-header-actions {
+        grid-template-columns: 1fr !important;
     }
 }
 
@@ -2417,5 +2780,64 @@ main.panel-center {
     display: flex;
     align-items: center;
     gap: 6px;
+}
+
+/* ============================================================================
+   Full Screen Chart Overlay Mode
+   ============================================================================ */
+
+body.body-chart-fullscreen {
+    overflow: hidden !important;
+}
+
+#chartView.chart-view-fullscreen {
+    position: fixed !important;
+    top: 0 !important;
+    left: 0 !important;
+    right: 0 !important;
+    bottom: 0 !important;
+    width: 100vw !important;
+    height: 100vh !important;
+    max-width: 100vw !important;
+    max-height: 100vh !important;
+    z-index: 99999 !important;
+    background: var(--bg) !important;
+    display: flex !important;
+    flex-direction: column !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+}
+
+#chartView.chart-view-fullscreen .chart-header {
+    background: var(--surface) !important;
+    border-bottom: 2px solid var(--ink) !important;
+    padding: 8px 14px !important;
+    box-shadow: 0 3px 0 var(--ink) !important;
+    z-index: 100000 !important;
+}
+
+#chartView.chart-view-fullscreen .chart-legend-bar {
+    z-index: 100000 !important;
+}
+
+#chartView.chart-view-fullscreen .chart-container {
+    flex: 1 1 auto !important;
+    height: 100% !important;
+    min-height: 0 !important;
+}
+
+#chartView.chart-view-fullscreen #lightweight_chart_container,
+#chartView.chart-view-fullscreen #tradingview_active_chart {
+    height: 100% !important;
+    min-height: 0 !important;
+}
+
+#chartFullscreenToggleBtn.active {
+    background: var(--danger) !important;
+    color: #FFFFFF !important;
+    border-color: var(--ink) !important;
 }
 

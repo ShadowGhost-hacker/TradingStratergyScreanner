@@ -60,6 +60,22 @@ document.addEventListener('DOMContentLoaded', () => {
     loadSettings();
     setupEventListeners();
     loadInitialScanResults();
+
+    // Responsive Mobile check
+    if (window.innerWidth <= 880) {
+        const panelLeft = document.getElementById('panelLeft');
+        if (panelLeft) {
+            panelLeft.classList.add('mobile-collapsed');
+        }
+    }
+
+    window.addEventListener('resize', () => {
+        const panelLeft = document.getElementById('panelLeft');
+        if (!panelLeft) return;
+        if (window.innerWidth > 880) {
+            panelLeft.classList.remove('mobile-collapsed');
+        }
+    });
 });
 
 function setupEventListeners() {
@@ -216,6 +232,26 @@ function toggleLeftPanel(forceState) {
     }, 240);
 }
 
+function toggleMobileLeftPanel() {
+    const panelLeft = document.getElementById('panelLeft');
+    if (!panelLeft) return;
+    if (window.innerWidth <= 880) {
+        const isCollapsed = panelLeft.classList.toggle('mobile-collapsed');
+        if (!isCollapsed) {
+            panelLeft.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+    } else {
+        toggleLeftPanel();
+    }
+}
+
+function handleMobilePanelTopbarClick(e) {
+    if (window.innerWidth <= 880) {
+        if (e.target && e.target.closest('button')) return;
+        toggleMobileLeftPanel();
+    }
+}
+
 // Quick navigation from rail icons: expand if collapsed and focus section
 function handleRailClick(targetId) {
     const mainContent = document.getElementById('mainContent');
@@ -321,6 +357,22 @@ function switchMainView(viewName) {
         if (backtestView) backtestView.classList.add('hidden');
         if (chartView) chartView.classList.remove('hidden');
         if (watchlistView) watchlistView.classList.add('hidden');
+    }
+
+    // Dynamic panel left header text & mobile collapsing
+    const panelTitle = document.getElementById('panelLeftTitle');
+    if (panelTitle) {
+        if (viewName === 'screener') panelTitle.textContent = 'Strategy & Scan Engine';
+        else if (viewName === 'watchlist') panelTitle.textContent = 'Global Exchanges';
+        else if (viewName === 'backtest') panelTitle.textContent = 'Backtest Parameters';
+        else if (viewName === 'chart') panelTitle.textContent = 'Chart Indicators';
+    }
+
+    if (window.innerWidth <= 880) {
+        const panelLeft = document.getElementById('panelLeft');
+        if (panelLeft) {
+            panelLeft.classList.add('mobile-collapsed');
+        }
     }
 }
 
@@ -1269,6 +1321,9 @@ async function uploadStrategy(e) {
 // Market Scanner (Multi-Universe & Tolerance)
 // ============================================================================
 
+let isScanPolling = false;
+let currentClientScanSession = 0;
+
 async function startScan() {
     const strategyIds = Array.from(AppState.selectedStrategies);
     if (strategyIds.length === 0) {
@@ -1281,6 +1336,15 @@ async function startScan() {
         showToast('Please select at least one stock universe', 'error');
         return;
     }
+
+    // Clear any previous scan interval to prevent multiple simultaneous loops
+    if (AppState.activeScanInterval) {
+        clearInterval(AppState.activeScanInterval);
+        AppState.activeScanInterval = null;
+    }
+
+    currentClientScanSession++;
+    const scanSession = currentClientScanSession;
 
     const interval = document.getElementById('timeframeSelect').value;
     const tolerance = parseInt(document.getElementById('toleranceSlider').value, 10);
@@ -1308,7 +1372,7 @@ async function startScan() {
 
         const data = await res.json();
         if (data.status === 'started') {
-            AppState.activeScanInterval = setInterval(pollScanProgress, 300);
+            AppState.activeScanInterval = setInterval(() => pollScanProgress(scanSession), 300);
         } else {
             showToast(`Scan start failed: ${data.error || 'Unknown'}`, 'error');
             resetScanUI();
@@ -1319,31 +1383,40 @@ async function startScan() {
     }
 }
 
-async function pollScanProgress() {
+async function pollScanProgress(expectedSession) {
+    if (isScanPolling) return;
+    if (expectedSession && expectedSession !== currentClientScanSession) return;
+
+    isScanPolling = true;
     try {
         const res = await fetch('/api/scan/progress');
         const progress = await res.json();
+
+        if (expectedSession && expectedSession !== currentClientScanSession) return;
 
         const fill = document.getElementById('scanProgressFill');
         const ticker = document.getElementById('scanProgressTicker');
         const stats = document.getElementById('scanProgressStats');
 
-        fill.style.width = `${progress.percentage}%`;
-        ticker.textContent = progress.current_ticker ? `Analyzing ${progress.current_ticker}...` : '';
-        stats.textContent = `${(progress.scanned || 0).toLocaleString()} / ${(progress.total || 0).toLocaleString()} (${progress.signals_found} signals)`;
+        if (fill) fill.style.width = `${progress.percentage}%`;
+        if (ticker) ticker.textContent = progress.current_ticker ? `Analyzing ${progress.current_ticker}...` : '';
+        if (stats) stats.textContent = `${(progress.scanned || 0).toLocaleString()} / ${(progress.total || 0).toLocaleString()} (${progress.signals_found} signals)`;
 
         if (progress.done || progress.cancelled) {
-            clearInterval(AppState.activeScanInterval);
-            AppState.activeScanInterval = null;
+            if (AppState.activeScanInterval) {
+                clearInterval(AppState.activeScanInterval);
+                AppState.activeScanInterval = null;
+            }
             resetScanUI();
 
-            // Fetch final results
+            // Fetch final consolidated results
             const resultsRes = await fetch('/api/scan/results');
             const resultsData = await resultsRes.json();
             AppState.scanResults = resultsData.results || [];
             AppState.hasScanned = true;
             renderResults();
 
+            // Emit exactly one single notification for the entire scan run
             if (AppState.scanResults.length > 0) {
                 showToast(`Scan complete: Found ${AppState.scanResults.length} matching signals!`, 'success');
             } else {
@@ -1352,12 +1425,19 @@ async function pollScanProgress() {
         }
     } catch (err) {
         console.error('Error polling scan progress:', err);
+    } finally {
+        isScanPolling = false;
     }
 }
 
 async function cancelScan() {
     try {
+        if (AppState.activeScanInterval) {
+            clearInterval(AppState.activeScanInterval);
+            AppState.activeScanInterval = null;
+        }
         await fetch('/api/scan/cancel', { method: 'POST' });
+        resetScanUI();
         showToast('Scan cancelled', 'info');
     } catch (err) {
         console.error('Cancel error:', err);
@@ -1366,11 +1446,15 @@ async function cancelScan() {
 
 function resetScanUI() {
     const scanBtn = document.getElementById('scanBtn');
-    scanBtn.disabled = false;
-    scanBtn.textContent = 'Execute Scan 🚀';
+    if (scanBtn) {
+        scanBtn.disabled = false;
+        scanBtn.textContent = 'Execute Scan 🚀';
+    }
 
     const progressWrapper = document.getElementById('scanProgressWrapper');
-    progressWrapper.classList.remove('active');
+    if (progressWrapper) {
+        progressWrapper.classList.remove('active');
+    }
 }
 
 async function loadInitialScanResults() {
@@ -1563,11 +1647,6 @@ function openChartForSymbol(symbol, exchange) {
     }
     AppState.chartSymbol = symbol;
     AppState.chartExchange = exchange;
-
-    // Ensure direct chart mode (Zero popups, zero notifications, direct loading)
-    if (typeof setChartMode === 'function') {
-        setChartMode('signals');
-    }
 
     switchMainView('chart');
 
@@ -2362,9 +2441,35 @@ async function clearCache() {
 // Utilities & Toast Notifications
 // ============================================================================
 
+const toastDedupeMap = new Map();
+
 function showToast(message, type = 'info') {
+    if (!message) return;
+    const cleanMsg = String(message).trim();
+
+    // Deduplication check: suppress identical toasts within 3.5 seconds
+    const now = Date.now();
+    const lastShown = toastDedupeMap.get(cleanMsg);
+    if (lastShown && now - lastShown < 3500) {
+        return;
+    }
+    toastDedupeMap.set(cleanMsg, now);
+
+    // Prune entries older than 10 seconds
+    for (const [key, ts] of toastDedupeMap.entries()) {
+        if (now - ts > 10000) toastDedupeMap.delete(key);
+    }
+
     const container = document.getElementById('toastContainer');
     if (!container) return;
+
+    // Suppress if an identical message is currently visible in DOM
+    const existing = container.querySelectorAll('.toast');
+    for (const t of existing) {
+        if (t.textContent && t.textContent.includes(cleanMsg)) {
+            return;
+        }
+    }
 
     const toast = document.createElement('div');
     toast.className = `toast toast-${type}`;
@@ -2373,7 +2478,7 @@ function showToast(message, type = 'info') {
     if (type === 'success') icon = '✅';
     if (type === 'error') icon = '❌';
 
-    toast.innerHTML = `<span>${icon}</span> <span>${escapeHtml(message)}</span>`;
+    toast.innerHTML = `<span>${icon}</span> <span>${escapeHtml(cleanMsg)}</span>`;
     container.appendChild(toast);
 
     setTimeout(() => {
@@ -2424,9 +2529,26 @@ async function loadWatchlistsOverview() {
         const data = await res.json();
         AppState.watchlistsOverview = data.watchlists || [];
         renderWatchlistSidebar(AppState.watchlistsOverview);
+        renderMobileWatchlistSelect(AppState.watchlistsOverview);
     } catch (err) {
         console.error('Failed to load watchlists overview:', err);
     }
+}
+
+function renderMobileWatchlistSelect(watchlists) {
+    const select = document.getElementById('mobileWatchlistSelect');
+    if (!select) return;
+    select.innerHTML = '';
+
+    watchlists.forEach(w => {
+        const opt = document.createElement('option');
+        opt.value = w.key;
+        opt.textContent = `${w.flag} ${w.name} (${w.count.toLocaleString()})`;
+        if (AppState.currentWatchlist === w.key) {
+            opt.selected = true;
+        }
+        select.appendChild(opt);
+    });
 }
 
 function renderWatchlistSidebar(watchlists) {
@@ -2510,6 +2632,11 @@ function selectWatchlist(universeKey) {
     document.querySelectorAll('.watchlist-nav-item').forEach(el => {
         el.classList.toggle('active', el.dataset.key === universeKey);
     });
+
+    const mobileSelect = document.getElementById('mobileWatchlistSelect');
+    if (mobileSelect && mobileSelect.value !== universeKey) {
+        mobileSelect.value = universeKey;
+    }
 
     loadCurrentWatchlist();
 }

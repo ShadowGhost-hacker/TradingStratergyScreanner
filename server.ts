@@ -200,7 +200,7 @@ const UNIVERSES: Record<string, { name: string; stocks: string[]; exchange: stri
   // --- United States ---
   all_nyse: { name: "All NYSE Stocks", stocks: ALL_NYSE_STOCKS, exchange: "NYSE", category: "US" },
   all_nasdaq: { name: "All NASDAQ Stocks", stocks: ALL_NASDAQ_STOCKS, exchange: "NASDAQ", category: "US" },
-  all_us: { name: "All US Stocks (NYSE & NASDAQ)", stocks: Array.from(new Set([...ALL_NYSE_STOCKS, ...ALL_NASDAQ_STOCKS])), exchange: "US", category: "US" },
+  all_us: { name: "All US Stocks", stocks: Array.from(new Set([...ALL_NYSE_STOCKS, ...ALL_NASDAQ_STOCKS])), exchange: "US", category: "US" },
 
   // --- China & Hong Kong ---
   all_sse: { name: "All SSE Stocks (Shanghai)", stocks: ALL_SSE_STOCKS, exchange: "SSE", category: "China / HK" },
@@ -406,8 +406,8 @@ async function fetchOHLCV(symbol: string, interval = "1d", exchange = "NSE", use
     }
   }
 
-  // If in bulk mode (scanning thousands of stocks across NSE/BSE), generate deterministic candles instantly
-  if (isBulk) {
+  // MCX and NCDEX commodities do not have Yahoo Finance endpoints - return deterministic candles instantly with zero timeout
+  if (exchange === "MCX" || exchange === "NCDEX" || exchange === "COMMODITY" || isBulk) {
     const fallback = generateDeterministicOHLCV(symbol, interval, exchange);
     ohlcvCache.set(cacheKey, { timestamp: Date.now(), candles: fallback });
     return fallback;
@@ -997,6 +997,7 @@ function findAlignedSignals(strategies: StrategyRecord[], candles: Candle[], tol
 // ============================================================================
 
 interface ActiveScanState {
+  sessionId: number;
   total: number;
   scanned: number;
   current_ticker: string;
@@ -1006,34 +1007,21 @@ interface ActiveScanState {
   done: boolean;
 }
 
+let currentScanSession = 0;
 let activeScan: ActiveScanState | null = null;
 let scanResults: any[] = [];
 
 async function executeMarketScan(
-  strategyIds: string[],
-  universeKey: string,
+  session: number,
+  selectedStrategies: StrategyRecord[],
+  stocks: Array<[string, string]>,
   interval: string,
-  tolerance: number,
-  customTickers: string
+  tolerance: number
 ) {
-  const selectedStrategies = Array.from(userStrategies.values()).filter(
-    (s) => strategyIds.includes(s.id) && !s.error
-  );
-  const stocks = getUniverseStocks(universeKey, customTickers);
-
-  activeScan = {
-    total: stocks.length,
-    scanned: 0,
-    current_ticker: "",
-    signals_found: 0,
-    start_time: Date.now(),
-    cancelled: false,
-    done: false,
-  };
-  scanResults = [];
-
   if (!selectedStrategies.length || !stocks.length) {
-    activeScan.done = true;
+    if (activeScan && activeScan.sessionId === session) {
+      activeScan.done = true;
+    }
     return;
   }
 
@@ -1042,7 +1030,7 @@ async function executeMarketScan(
   let scanCount = 0;
 
   for (const [symbol, exchange] of stocks) {
-    if (!activeScan || activeScan.cancelled) break;
+    if (!activeScan || activeScan.sessionId !== session || activeScan.cancelled) break;
     activeScan.current_ticker = symbol;
 
     try {
@@ -1062,7 +1050,11 @@ async function executeMarketScan(
             signal: aligned.signal,
             details: aligned.details,
           });
-          activeScan.signals_found++;
+          activeScan.signals_found = results.length;
+          // Incrementally update scanResults so live matches are immediately queryable
+          if (results.length % 5 === 0) {
+            scanResults = [...results];
+          }
         }
       }
     } catch {
@@ -1070,20 +1062,19 @@ async function executeMarketScan(
     }
     activeScan.scanned++;
     scanCount++;
-    if (scanCount % 35 === 0) {
-      await new Promise((resolve) => setTimeout(resolve, 4));
+    if (scanCount % 50 === 0) {
+      await new Promise((resolve) => setTimeout(resolve, 2));
     }
   }
 
-  results.sort((a, b) => {
-    const dirA = a.signal === "BUY" ? 0 : 1;
-    const dirB = b.signal === "BUY" ? 0 : 1;
-    if (dirA !== dirB) return dirA - dirB;
-    return Math.abs(b.change_pct) - Math.abs(a.change_pct);
-  });
-
-  scanResults = results;
-  if (activeScan) {
+  if (activeScan && activeScan.sessionId === session && !activeScan.cancelled) {
+    results.sort((a, b) => {
+      const dirA = a.signal === "BUY" ? 0 : 1;
+      const dirB = b.signal === "BUY" ? 0 : 1;
+      if (dirA !== dirB) return dirA - dirB;
+      return Math.abs(b.change_pct) - Math.abs(a.change_pct);
+    });
+    scanResults = results;
     activeScan.scanned = activeScan.total;
     activeScan.done = true;
   }
@@ -2178,17 +2169,43 @@ app.post("/api/scan/start", (req: Request, res: Response) => {
   const tolerance = Math.min(Math.max(Number(req.body?.tolerance || 0), 0), 10);
   const customTickers = String(req.body?.custom_tickers || "");
 
-  executeMarketScan(strategyIds, universe, interval, tolerance, customTickers);
-  return res.json({ status: "started", message: "Scan started in background" });
+  if (activeScan && !activeScan.done) {
+    activeScan.cancelled = true;
+  }
+
+  const selectedStrategies = Array.from(userStrategies.values()).filter(
+    (s) => strategyIds.includes(s.id) && !s.error
+  );
+  const stocks = getUniverseStocks(universe, customTickers);
+
+  currentScanSession++;
+  const session = currentScanSession;
+
+  activeScan = {
+    sessionId: session,
+    total: stocks.length,
+    scanned: 0,
+    current_ticker: "",
+    signals_found: 0,
+    start_time: Date.now(),
+    cancelled: false,
+    done: false,
+  };
+  scanResults = [];
+
+  executeMarketScan(session, selectedStrategies, stocks, interval, tolerance);
+  return res.json({ status: "started", sessionId: session, total: stocks.length, message: "Scan started in background" });
 });
 
 app.get("/api/scan/progress", (_req: Request, res: Response) => {
   if (!activeScan) {
-    return res.json({ total: 0, scanned: 0, percentage: 100, done: true });
+    return res.json({ total: 0, scanned: 0, percentage: 100, done: true, signals_found: 0 });
   }
   const elapsed = (Date.now() - activeScan.start_time) / 1000;
   const pct = activeScan.total > 0 ? Number(((activeScan.scanned / activeScan.total) * 100).toFixed(1)) : 100;
+  const isFinished = Boolean(activeScan.done || activeScan.cancelled);
   return res.json({
+    sessionId: activeScan.sessionId,
     total: activeScan.total,
     scanned: activeScan.scanned,
     current_ticker: activeScan.current_ticker,
@@ -2196,7 +2213,7 @@ app.get("/api/scan/progress", (_req: Request, res: Response) => {
     elapsed_seconds: Number(elapsed.toFixed(1)),
     percentage: pct,
     cancelled: activeScan.cancelled,
-    done: activeScan.done || activeScan.scanned >= activeScan.total || activeScan.cancelled,
+    done: isFinished,
   });
 });
 
@@ -2302,7 +2319,7 @@ app.get("/api/timeframes", (_req: Request, res: Response) => {
 export const EXCHANGE_METADATA: Record<string, { flag: string; country: string; currency: string; fullName: string; description: string }> = {
   NYSE: { flag: "🇺🇸", country: "US", currency: "$", fullName: "New York Stock Exchange", description: "World's largest equities exchange by market cap (~2,400 scrips)" },
   NASDAQ: { flag: "🇺🇸", country: "US", currency: "$", fullName: "NASDAQ Stock Market", description: "Global technology and growth leaders (~5,426 scrips)" },
-  US: { flag: "🇺🇸", country: "US", currency: "$", fullName: "All US Stocks (NYSE & NASDAQ)", description: "Combined US equities market (~7,822 scrips)" },
+  US: { flag: "🇺🇸", country: "US", currency: "$", fullName: "All US Stocks", description: "Combined US equities market (~7,822 scrips)" },
   SSE: { flag: "🇨🇳", country: "China / HK", currency: "¥", fullName: "Shanghai Stock Exchange", description: "Mainland China premier exchange (~2,293 scrips)" },
   SZSE: { flag: "🇨🇳", country: "China / HK", currency: "¥", fullName: "Shenzhen Stock Exchange", description: "High-tech and ChiNext enterprises (~2,886 scrips)" },
   BSE_BJ: { flag: "🇨🇳", country: "China / HK", currency: "¥", fullName: "Beijing Stock Exchange", description: "Innovative small and medium-sized enterprises (~348 scrips)" },

@@ -32,12 +32,166 @@ const activeIndicators = {
     signals: true  // Strategy BUY/SELL signal markers
 };
 
+// Comprehensive TradingView Commodity & Global Symbol Resolver Map
+const TRADINGVIEW_COMMODITY_MAP = {
+    // MCX Commodities
+    'GOLD': 'MCX:GOLD1!',
+    'GOLDM': 'MCX:GOLDM1!',
+    'GOLDPETAL': 'MCX:GOLDPETAL1!',
+    'GOLDGUINEA': 'MCX:GOLDGUINEA1!',
+    'GOLDTEN': 'MCX:GOLDTEN1!',
+    'SILVER': 'MCX:SILVER1!',
+    'SILVERM': 'MCX:SILVERM1!',
+    'SILVERMIC': 'MCX:SILVERMIC1!',
+    'CRUDEOIL': 'MCX:CRUDEOIL1!',
+    'CRUDEOILM': 'MCX:CRUDEOILM1!',
+    'NATURALGAS': 'MCX:NATURALGAS1!',
+    'NATGASMINI': 'MCX:NATGASMINI1!',
+    'ELECDMBL': 'MCX:ELECDMBL1!',
+    'COPPER': 'MCX:COPPER1!',
+    'ALUMINIUM': 'MCX:ALUMINIUM1!',
+    'ALUMINI': 'MCX:ALUMINIUM1!',
+    'ZINC': 'MCX:ZINC1!',
+    'ZINCMINI': 'MCX:ZINCMINI1!',
+    'LEAD': 'MCX:LEAD1!',
+    'LEADMINI': 'MCX:LEADMINI1!',
+    'NICKEL': 'MCX:NICKEL1!',
+    'STEELREBAR': 'MCX:STEELREBAR1!',
+    'COTTON': 'MCX:COTTON1!',
+    'COTTONOIL': 'MCX:COTTONOIL1!',
+    'MENTHAOIL': 'MCX:MENTHAOIL1!',
+    'CARDAMOM': 'MCX:CARDAMOM1!',
+    'KAPAS': 'MCX:KAPAS1!',
+    'SUNOIL': 'MCX:SUNOIL1!',
+    'MCXBULLDEX': 'MCX:MCXBULLDEX1!',
+    'MCXMETLDEX': 'MCX:MCXMETLDEX1!',
+    'MCXENERGY': 'MCX:MCXENERGY1!',
+    'MCXAGRI': 'MCX:MCXAGRI1!',
+    'MCXCOMDEX': 'MCX:MCXCOMDEX1!',
+    'MCXGOLDEX': 'MCX:MCXGOLDEX1!',
+    'MCXSILVDEX': 'MCX:MCXSILVDEX1!',
+    'MCXCOPRDEX': 'MCX:MCXCOPRDEX1!',
+    'MCXCRUDEX': 'MCX:MCXCRUDEX1!',
+
+    // NCDEX Commodities
+    'JEERAUNJHA': 'NCDEX:JEERAUNJHA1!',
+    'JEERA': 'NCDEX:JEERAUNJHA1!',
+    'DHANIYA': 'NCDEX:DHANIYA1!',
+    'TMCFGRNZM': 'NCDEX:TMCFGRNZM1!',
+    'TURMERIC': 'NCDEX:TMCFGRNZM1!',
+    'GUARSEED10': 'NCDEX:GUARSEED101!',
+    'GUARSEED': 'NCDEX:GUARSEED101!',
+    'GUARGUM5': 'NCDEX:GUARGUM51!',
+    'GUARGUM': 'NCDEX:GUARGUM51!',
+    'CASTOR': 'NCDEX:CASTOR1!',
+    'CHANA': 'NCDEX:CHANA1!',
+    'SYBEANIDR': 'NCDEX:SYBEANIDR1!',
+    'SOYABEAN': 'NCDEX:SYBEANIDR1!',
+    'SYOREFIDR': 'NCDEX:SYOREFIDR1!',
+    'SOYAOIL': 'NCDEX:SYOREFIDR1!',
+    'RMSEED': 'NCDEX:RMSEED1!',
+    'MUSTARDSEED': 'NCDEX:RMSEED1!',
+    'COCUDAKL': 'NCDEX:COCUDAKL1!',
+    'COTTONSEEDCAKE': 'NCDEX:COCUDAKL1!',
+    'MAIZE': 'NCDEX:MAIZE1!',
+    'BAJRA': 'NCDEX:BAJRA1!',
+    'BARLEYJPR': 'NCDEX:BARLEYJPR1!',
+    'BARLEY': 'NCDEX:BARLEYJPR1!',
+    'WHEAT': 'NCDEX:WHEAT1!',
+    'MOONG': 'NCDEX:MOONG1!',
+    'PADDY': 'NCDEX:PADDY1!',
+    'SESAMESEED': 'NCDEX:SESAMESEED1!',
+    'GROUNDNUT': 'NCDEX:GROUNDNUT1!',
+    'ISABGOL': 'NCDEX:ISABGOL1!',
+    'PEPPER': 'NCDEX:PEPPER1!',
+    'STEEL': 'NCDEX:STEEL1!',
+    'AGRIDEX': 'NCDEX:AGRIDEX1!',
+    'GUAREX': 'NCDEX:GUAREX1!',
+    'SOYADEX': 'NCDEX:SOYADEX1!',
+};
+
+/**
+ * Intake and format any symbol or commodity for the official TradingView widget
+ */
+function resolveTradingViewSymbol(symbol, exchange) {
+    if (!symbol) return 'NSE:RELIANCE';
+    const s = String(symbol).trim().toUpperCase();
+
+    // Direct exchange prefix pass-through (e.g. MCX:GOLD1!, TVC:GOLD, NASDAQ:AAPL, BINANCE:BTCUSDT)
+    if (s.includes(':')) {
+        const parts = s.split(':');
+        const exch = parts[0].trim().toUpperCase();
+        let sym = parts[1].trim().toUpperCase();
+        if (exch === 'MCX' && !sym.endsWith('!')) sym = `${sym}1!`;
+        if (exch === 'NCDEX' && !sym.endsWith('!')) sym = `${sym}1!`;
+        return `${exch}:${sym}`;
+    }
+
+    // Direct commodity shortcut match
+    if (TRADINGVIEW_COMMODITY_MAP[s]) {
+        return TRADINGVIEW_COMMODITY_MAP[s];
+    }
+
+    // If symbol ends with 1! (e.g. GOLD1!, CRUDEOIL1!, DHANIYA1!)
+    if (s.endsWith('1!')) {
+        const base = s.slice(0, -2);
+        if (exchange === 'NCDEX' || ['DHANIYA', 'JEERA', 'TURMERIC', 'GUAR', 'CASTOR', 'CHANA', 'COCUDAKL', 'MAIZE', 'BARLEY'].some(k => base.includes(k))) {
+            return `NCDEX:${s}`;
+        }
+        return `MCX:${s}`;
+    }
+
+    const clean = s.replace(/\.(NS|BO|MCX|NCDEX|TO|L|F|AX|SS|SZ|BJ|HK|T)$/i, '');
+
+    const exch = String(exchange || detectExchangeForSymbol(clean, 'NSE')).toUpperCase();
+
+    if (exch === 'MCX') {
+        if (TRADINGVIEW_COMMODITY_MAP[clean]) return TRADINGVIEW_COMMODITY_MAP[clean];
+        return `MCX:${clean}1!`;
+    }
+    if (exch === 'NCDEX') {
+        if (TRADINGVIEW_COMMODITY_MAP[clean]) return TRADINGVIEW_COMMODITY_MAP[clean];
+        return `NCDEX:${clean}1!`;
+    }
+    if (exch === 'COMMODITY') {
+        if (TRADINGVIEW_COMMODITY_MAP[clean]) return TRADINGVIEW_COMMODITY_MAP[clean];
+        return `MCX:${clean}1!`;
+    }
+
+    if (exch === 'BSE') return `BSE:${clean}`;
+    if (exch === 'NYSE') return `NYSE:${clean}`;
+    if (exch === 'NASDAQ' || exch === 'US') return `NASDAQ:${clean}`;
+    if (exch === 'SSE') return `SSE:${clean}`;
+    if (exch === 'SZSE') return `SZSE:${clean}`;
+    if (exch === 'BSE_BJ') return `BSE:${clean}`;
+    if (exch === 'HKSE') return `HKEX:${clean}`;
+    if (exch === 'TSE') return `TSE:${clean}`;
+    if (exch === 'LSE') return `LSE:${clean}`;
+    if (exch === 'TSX') return `TSX:${clean}`;
+    if (exch === 'FSE') return `FWB:${clean}`;
+    if (exch === 'ASX') return `ASX:${clean}`;
+
+    return `NSE:${clean}`;
+}
+
 /**
  * Common exchange detection helper for arbitrary stock symbols
  */
 function detectExchangeForSymbol(symbol, fallbackExchange = 'NSE') {
     if (!symbol) return fallbackExchange;
     const s = symbol.trim().toUpperCase();
+
+    if (s.includes(':')) {
+        return s.split(':')[0].trim().toUpperCase();
+    }
+
+    // Direct commodity shortcut match
+    if (TRADINGVIEW_COMMODITY_MAP[s] || s.endsWith('1!')) {
+        if (['JEERA', 'DHANIYA', 'TURMERIC', 'TMCFG', 'GUAR', 'CASTOR', 'COCUDAKL', 'CHANA', 'MAIZE', 'BARLEY', 'SOYA', 'WHEAT', 'MOONG', 'PADDY', 'ISABGOL'].some(k => s.includes(k))) {
+            return 'NCDEX';
+        }
+        return 'MCX';
+    }
 
     // Prominent US Tech & Blue chips
     const usNasdaq = ['AAPL', 'MSFT', 'GOOGL', 'GOOG', 'AMZN', 'NVDA', 'META', 'TSLA', 'NFLX', 'AMD', 'INTC', 'QCOM', 'CSCO', 'AVGO', 'TXN', 'PYPL', 'ADBE', 'AMAT', 'MU', 'COST', 'PEP', 'SBUX', 'BKNG', 'MDLZ', 'GILD', 'PANW', 'SNPS', 'CDNS', 'KLAC', 'ASML', 'ARM', 'CRWD', 'TEAM'];
@@ -212,8 +366,14 @@ function switchChartSymbolFromInput() {
         exchange = detectExchangeForSymbol(symbol, exchange);
     }
 
+    // Clean shortcut suffix for direct candle fetch while preserving for TradingView
+    let cleanSym = symbol;
+    if (cleanSym.endsWith('1!')) {
+        cleanSym = cleanSym.slice(0, -2);
+    }
+
     input.value = '';
-    switchChartSymbol(symbol, exchange);
+    switchChartSymbol(cleanSym, exchange);
 }
 
 /**
@@ -230,8 +390,8 @@ function switchChartSymbol(symbol, exchange) {
         AppState.chartExchange = exch;
     }
 
-    // Ensure we are in direct chart mode
-    setChartMode('signals');
+    // Preserve the user's selected mode (Direct Chart vs TradingView Widget)
+    setChartMode(currentChartMode || 'signals');
     loadChart(symbol, exch, currentActiveInterval, currentStrategyIds);
     showToast(`Loaded ${symbol} (${exch}) chart`, 'info');
 }
@@ -510,7 +670,52 @@ async function renderLightweightSignalChart() {
 }
 
 /**
- * Render TradingView Advanced Real-Time Chart Widget (Optional external widget)
+ * Fullscreen state & controller for Chart View
+ */
+let isChartFullscreen = false;
+
+function toggleChartFullscreen() {
+    const chartView = document.getElementById('chartView');
+    const toggleBtn = document.getElementById('chartFullscreenToggleBtn');
+    if (!chartView) return;
+
+    isChartFullscreen = !isChartFullscreen;
+    chartView.classList.toggle('chart-view-fullscreen', isChartFullscreen);
+    document.body.classList.toggle('body-chart-fullscreen', isChartFullscreen);
+
+    if (toggleBtn) {
+        toggleBtn.innerHTML = isChartFullscreen 
+            ? '<span style="font-size:1.05rem;">✖</span> <span>Exit Full Screen</span>' 
+            : '<span style="font-size:1.05rem;">⛶</span> <span>Full Screen</span>';
+        toggleBtn.classList.toggle('active', isChartFullscreen);
+    }
+
+    // Trigger responsive resize for active chart
+    setTimeout(() => {
+        if (currentChartMode === 'signals' && chartInstance) {
+            const container = document.getElementById('lightweight_chart_container');
+            if (container) {
+                chartInstance.applyOptions({
+                    width: container.clientWidth,
+                    height: container.clientHeight
+                });
+                chartInstance.timeScale().fitContent();
+            }
+        } else if (currentChartMode === 'active') {
+            renderTradingViewActiveWidget();
+        }
+    }, 150);
+}
+
+// Close chart fullscreen on ESC key
+document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && isChartFullscreen) {
+        toggleChartFullscreen();
+    }
+});
+
+/**
+ * Render TradingView Advanced Real-Time Chart Widget (Official Technical Analysis Widget)
  */
 function renderTradingViewActiveWidget() {
     const container = document.getElementById('tradingview_active_chart');
@@ -519,24 +724,7 @@ function renderTradingViewActiveWidget() {
     container.innerHTML = '';
 
     const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
-    const cleanSym = currentActiveSymbol
-        .replace(/\.(NS|BO|MCX|NCDEX|TO|L|F|AX|SS|SZ|BJ|HK|T)$/i, '');
-    let tvPrefix = 'NSE:';
-    if (currentActiveExchange === 'BSE') tvPrefix = 'BSE:';
-    else if (currentActiveExchange === 'NYSE') tvPrefix = 'NYSE:';
-    else if (currentActiveExchange === 'NASDAQ' || currentActiveExchange === 'US') tvPrefix = 'NASDAQ:';
-    else if (currentActiveExchange === 'SSE') tvPrefix = 'SSE:';
-    else if (currentActiveExchange === 'SZSE') tvPrefix = 'SZSE:';
-    else if (currentActiveExchange === 'BSE_BJ') tvPrefix = 'BSE:';
-    else if (currentActiveExchange === 'HKSE') tvPrefix = 'HKEX:';
-    else if (currentActiveExchange === 'TSE') tvPrefix = 'TSE:';
-    else if (currentActiveExchange === 'LSE') tvPrefix = 'LSE:';
-    else if (currentActiveExchange === 'TSX') tvPrefix = 'TSX:';
-    else if (currentActiveExchange === 'FSE') tvPrefix = 'FWB:';
-    else if (currentActiveExchange === 'ASX') tvPrefix = 'ASX:';
-    else if (currentActiveExchange === 'MCX') tvPrefix = 'MCX:';
-    else if (currentActiveExchange === 'NCDEX') tvPrefix = 'NCDEX:';
-    const tvSymbol = tvPrefix + cleanSym;
+    const tvSymbol = resolveTradingViewSymbol(currentActiveSymbol, currentActiveExchange);
 
     // Map interval to TradingView resolution
     let tvInterval = "D";
@@ -565,16 +753,19 @@ function renderTradingViewActiveWidget() {
             "theme": isDark ? "dark" : "light",
             "style": "1",
             "locale": "en",
-            "toolbar_bg": isDark ? "#132019" : "#FFFFFF",
+            "toolbar_bg": isDark ? "#141619" : "#FFFFFF",
             "enable_publishing": false,
-            "allow_symbol_change": true,
+            "allow_symbol_change": true, // Upper bar symbol changer enabled
             "container_id": "tradingview_active_chart",
-            "hide_side_toolbar": false,
-            "withdateranges": true,
+            "hide_side_toolbar": false,  // Left side drawing panel (lines, shapes, fibonacci, measure) enabled
+            "withdateranges": true,      // Lower timeframe date ranges bar enabled
             "save_image": true,
             "details": true,
             "hotlist": false,
             "calendar": false,
+            "show_popup_button": true,
+            "popup_width": "1000",
+            "popup_height": "650",
             "studies": [
                 "RSI@tv-basicstudies",
                 "MASimple@tv-basicstudies"
